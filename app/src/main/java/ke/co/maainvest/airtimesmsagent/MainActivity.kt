@@ -94,7 +94,7 @@ class MainActivity : Activity() {
         val access = card()
         access.addView(sectionTitle("2. Allow SMS notification access"))
         access.addView(text(
-            "The app listens to new message notifications from your SMS app. It does not read the whole SMS inbox and does not upload full message text. Keep SMS notifications enabled and message previews visible on this dedicated receiving phone.",
+            "The app listens to new message notifications from your SMS app. It does not read the whole SMS inbox or upload full message text. Automatic payouts require the notification sender label to identify as Safaricom. Keep SMS notifications enabled and message previews visible on this dedicated receiving phone.",
             14, Color.rgb(70, 83, 100), false
         ))
         listenerText = text("Checking notification access…", 14, Color.rgb(92, 105, 122), true)
@@ -131,7 +131,7 @@ class MainActivity : Activity() {
         val test = card()
         test.addView(sectionTitle("4. Test a Safaricom SMS format"))
         test.addView(text(
-            "Paste a redacted airtime-received SMS here to test recognition locally. This test never uploads the text. The parser may need adjustment against the exact Safaricom message wording.",
+            "Paste a redacted Safaricom airtime-received SMS here to test recognition locally. This test never uploads the text. The live listener only accepts notifications whose sender label identifies as Safaricom.",
             14, Color.rgb(70, 83, 100), false
         ))
         sampleInput = editField("", "Paste sample SMS (remove real phone numbers if sharing)").apply {
