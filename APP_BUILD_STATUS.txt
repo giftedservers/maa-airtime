@@ -1,0 +1,11 @@
+Android source project created.
+
+This workspace has Java/Kotlin tooling but does not have the Android SDK or Gradle installed, and external downloads are unavailable in this environment. Therefore an APK could not be compiled or device-tested here. Open the project in Android Studio with Android SDK Platform 35 and build the debug APK as described in README.md.
+
+Local Kotlin/JVM parser smoke tests passed for:
+- successful incoming airtime receipt with amount, sender phone and receipt code
+- outgoing airtime message rejection
+- unrelated M-Pesa balance message rejection
+- decimal amount rejection (the server endpoint requires whole KES)
+
+Full Android Gradle compilation and handset notification-access testing remain to be done in Android Studio on the target device.

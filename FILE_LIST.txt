@@ -1,0 +1,28 @@
+MAA Airtime SMS Agent — Kotlin Android project
+
+Root files:
+- README.md
+- APP_BUILD_STATUS.txt
+- PARSER_TESTS.txt
+- settings.gradle.kts
+- build.gradle.kts
+- gradle.properties
+- gradlew / gradlew.bat
+
+Android app:
+- app/build.gradle.kts
+- app/proguard-rules.pro
+- app/src/main/AndroidManifest.xml
+- app/src/main/res/values/styles.xml
+- app/src/main/res/drawable/ic_maa_airtime.xml
+- app/src/main/java/ke/co/maainvest/airtimesmsagent/MainActivity.kt
+- app/src/main/java/ke/co/maainvest/airtimesmsagent/AirtimeNotificationListener.kt
+- app/src/main/java/ke/co/maainvest/airtimesmsagent/ReceiptParser.kt
+- app/src/main/java/ke/co/maainvest/airtimesmsagent/ReceiptQueue.kt
+- app/src/main/java/ke/co/maainvest/airtimesmsagent/ApiClient.kt
+- app/src/main/java/ke/co/maainvest/airtimesmsagent/SecureStore.kt
+- app/src/main/java/ke/co/maainvest/airtimesmsagent/ReceiptSyncJobService.kt
+
+No APK is included. See APP_BUILD_STATUS.txt for the build limitation and README.md for build steps.
+
+.github/workflows/build-apk.yml — GitHub Actions APK build workflow

@@ -1,0 +1,20 @@
+Parser smoke test cases (run by compiling ReceiptParser.kt with Kotlin/JVM)
+
+1. Incoming example:
+   Title: Safaricom
+   Body: You have received Ksh 100 airtime from 0712345678. Receipt number QAB12CD34E
+   Expected: accepted; amount 100; sender +254712345678; receipt QAB12CD34E.
+
+2. Outgoing example:
+   Title: Safaricom
+   Body: You have sent Ksh 100 airtime to 0712345678 successfully
+   Expected: rejected.
+
+3. Unrelated example:
+   Title: Safaricom
+   Body: Your M-Pesa balance is Ksh 100
+   Expected: rejected.
+
+4. Incoming message with decimals (e.g. Ksh 100.50): rejected because the server endpoint accepts whole KES shillings only.
+
+The real Safaricom receipt wording has not been confirmed. These are local parser tests, not real carrier samples.
