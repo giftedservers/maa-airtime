@@ -18,3 +18,16 @@ Parser smoke test cases (run by compiling ReceiptParser.kt with Kotlin/JVM)
 4. Incoming message with decimals (e.g. Ksh 100.50): rejected because the server endpoint accepts whole KES shillings only.
 
 The real Safaricom receipt wording has not been confirmed. These are local parser tests, not real carrier samples.
+
+5. Safaricom Sambaza subscriber receipt:
+   Title: Safaricom
+   Body: The subscriber 702055144 transferred 30.00 KSH for you. Your balance is 130.02 KSH now, and the expiration date is Apr 03 2027. Sambaza Vibes!
+   Expected: accepted; amount 30; sender +254702055144; synthetic SMS-... duplicate-protection receipt ID (this message has no explicit transaction reference).
+
+6. Decimal display with zero fractional value:
+   Body: The subscriber 702055144 transferred 30.00 KSH for you. Sambaza Vibes!
+   Expected: accepted as whole KES 30. Amounts with a non-zero fraction, such as 30.50, are rejected because the server only accepts whole-shilling transfers.
+
+7. Hidden or collapsed SMS notification preview:
+   Expected: no receipt is uploaded; the app status says the SMS notification was seen but its message preview is hidden or unavailable. Enable message-content previews in the SMS app and Android notification settings.
+
