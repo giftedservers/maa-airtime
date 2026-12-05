@@ -42,8 +42,8 @@ object ReceiptParser {
         Regex("""(?i)\bhas\s+sent\s+you\b"""),
         Regex("""(?i)\bhave\s+been\s+sent\s+to\s+you\b"""),
         Regex("""(?i)\bsent\s+you\b"""),
-        Regex("""(?i)\bcredited\s+with\b""")
-        ,Regex("""(?i)\bsubscriber\s+(?:\+?254|0)?[17][0-9]{8}\s+transferred\b""")
+        Regex("""(?i)\bcredited\s+with\b"""),
+        Regex("""(?i)\bsubscriber\s+(?:\+?254|0)?[17][0-9]{8}\s+transferred\b""")
     )
     private val negativePatterns = listOf(
         Regex("""(?i)\byou\s+have\s+sent\b"""),
