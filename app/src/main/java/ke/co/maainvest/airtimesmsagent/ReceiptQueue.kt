@@ -17,6 +17,7 @@ object ReceiptQueue {
             }
             val item = JSONObject()
                 .put("receipt_code", receipt.receiptCode)
+                .put("sender_label", receipt.senderLabel)
                 .put("sender_phone", receipt.senderPhone ?: JSONObject.NULL)
                 .put("amount", receipt.amount)
                 .put("received_at", receipt.receivedAt)
