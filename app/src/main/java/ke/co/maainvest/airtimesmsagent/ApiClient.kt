@@ -45,6 +45,8 @@ object ApiClient {
         val keep = JSONArray()
         var sent = 0
         var failed = 0
+        var lastIssue = ""
+        SecureStore.putPlain(context, "last_sync", "Connecting to MAA INVEST; sending ${original.length()} receipt report(s)…")
         for (i in 0 until original.length()) {
             val item = original.optJSONObject(i) ?: continue
             try {
@@ -54,22 +56,27 @@ object ApiClient {
                 if (ok || duplicate) {
                     sent++
                     val matchStatus = response.optString("match_status", "reported")
-                    SecureStore.putPlain(context, "last_sync", "Server accepted ${item.optString("receipt_code")} ($matchStatus)")
+                    SecureStore.putPlain(context, "last_sync", "MAA INVEST accepted ${item.optString("receipt_code")} ($matchStatus)")
                 } else {
                     keep.put(item)
                     failed++
+                    lastIssue = response.optString("error").ifBlank { "Server returned ok=false without an error message" }
                 }
             } catch (e: Exception) {
                 keep.put(item)
                 failed++
-                SecureStore.putPlain(context, "last_sync", "Network/API error; receipt remains queued for retry")
+                lastIssue = (e.message ?: e.javaClass.simpleName).take(140)
             }
         }
         ReceiptQueue.replace(context, keep)
         if (failed == 0) {
-            SecureStore.putPlain(context, "last_sync", "Reported $sent receipt(s) to MAA INVEST")
+            SecureStore.putPlain(context, "last_sync", "MAA INVEST accepted $sent receipt report(s)")
         } else {
-            SecureStore.putPlain(context, "last_sync", "Reported $sent; $failed still queued for retry")
+            SecureStore.putPlain(
+                context,
+                "last_sync",
+                "Sent $sent; $failed still queued. Last server/network issue: ${lastIssue.ifBlank { "unknown error" }}"
+            )
         }
         return failed > 0
     }
