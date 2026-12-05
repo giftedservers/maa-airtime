@@ -53,8 +53,14 @@ class AirtimeNotificationListener : NotificationListenerService() {
 
         var recognised = false
         for ((title, body, timestamp) in textCandidates) {
+            // Prefer the title that explicitly identifies Safaricom. Some SMS
+            // apps expose the sender contact in MessagingStyle and the thread
+            // title separately, so inspect both without uploading either body.
+            val safaricomTitle = listOf(title, titleFallback)
+                .firstOrNull { Regex("""(?i)\\bsafaricom\\b""").containsMatchIn(it) }
+                .orEmpty()
             val parsed = ReceiptParser.parse(
-                senderTitle = title.ifBlank { titleFallback },
+                senderTitle = safaricomTitle,
                 messageBody = body,
                 timestampMillis = timestamp.takeIf { it > 0 } ?: sbn.postTime,
                 sourceKey = sbn.key
@@ -103,8 +109,9 @@ class AirtimeNotificationListener : NotificationListenerService() {
                 when (parcelable) {
                     is Notification.MessagingStyle.Message -> {
                         val body = parcelable.text?.toString().orEmpty()
+                        val sender = parcelable.sender?.toString().orEmpty()
                         if (body.isNotBlank()) {
-                            result += Triple("", body, parcelable.timestamp)
+                            result += Triple(sender, body, parcelable.timestamp)
                         }
                     }
                     is Bundle -> {
