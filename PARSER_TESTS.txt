@@ -31,3 +31,9 @@ The real Safaricom receipt wording has not been confirmed. These are local parse
 7. Hidden or collapsed SMS notification preview:
    Expected: no receipt is uploaded; the app status says the SMS notification was seen but its message preview is hidden or unavailable. Enable message-content previews in the SMS app and Android notification settings.
 
+
+
+8. Sender authenticity gate:
+   Title: Unknown SMS Sender
+   Body: The subscriber 702055144 transferred 30.00 KSH for you. Sambaza Vibes!
+   Expected: rejected. Automatic receipts are only parsed when the notification sender label identifies as Safaricom.
