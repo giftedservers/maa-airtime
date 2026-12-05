@@ -25,6 +25,11 @@ object ReceiptParser {
     private val phoneLeadingPattern = Regex(
         """(?i)^\s*((?:\+?254|0)[17][0-9]{8})\s+(?:has\s+)?(?:sent|transferred)\b"""
     )
+    // Safaricom Sambaza receipt format: "The subscriber 702055144 transferred ..."
+    // The subscriber is normally shown without the leading 0 or +254 country code.
+    private val subscriberTransferredPattern = Regex(
+        """(?i)\bsubscriber\s+((?:\+?254|0)?[17][0-9]{8})\s+transferred\b"""
+    )
     private val labeledReceiptPattern = Regex(
         """(?i)\b(?:receipt|reference|transaction(?:\s*(?:id|code|ref))?|ref(?:erence)?)\s*(?:number|no\.?|code|id)?\s*[:#\-]?\s*([A-Z0-9]{5,20})\b"""
     )
@@ -38,6 +43,7 @@ object ReceiptParser {
         Regex("""(?i)\bhave\s+been\s+sent\s+to\s+you\b"""),
         Regex("""(?i)\bsent\s+you\b"""),
         Regex("""(?i)\bcredited\s+with\b""")
+        ,Regex("""(?i)\bsubscriber\s+(?:\+?254|0)?[17][0-9]{8}\s+transferred\b""")
     )
     private val negativePatterns = listOf(
         Regex("""(?i)\byou\s+have\s+sent\b"""),
@@ -67,7 +73,8 @@ object ReceiptParser {
         val amount = amountValue.toInt()
 
         val senderPhone = (phoneFromPattern.find(text)?.groupValues?.getOrNull(1)
-            ?: phoneLeadingPattern.find(messageBody)?.groupValues?.getOrNull(1))?.let(::normalizeKenyanPhone)
+            ?: phoneLeadingPattern.find(messageBody)?.groupValues?.getOrNull(1)
+            ?: subscriberTransferredPattern.find(messageBody)?.groupValues?.getOrNull(1))?.let(::normalizeKenyanPhone)
         val labeledCode = labeledReceiptPattern.find(text)?.groupValues?.getOrNull(1)
         val genericCode = genericReceiptPattern.findAll(text)
             .map { it.value }
