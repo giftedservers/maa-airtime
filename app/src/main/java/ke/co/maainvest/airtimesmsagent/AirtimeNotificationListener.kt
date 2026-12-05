@@ -128,7 +128,7 @@ class AirtimeNotificationListener : NotificationListenerService() {
                 when (parcelable) {
                     is Notification.MessagingStyle.Message -> {
                         val body = parcelable.text?.toString().orEmpty()
-                        val sender = parcelable.sender?.name?.toString().orEmpty()
+                        val sender = parcelable.sender?.toString().orEmpty()
                         if (body.isNotBlank()) {
                             result += Triple(sender, body, parcelable.timestamp)
                         }
