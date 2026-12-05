@@ -96,6 +96,7 @@ object ApiClient {
         try {
             val payload = JSONObject()
                 .put("receipt_code", item.getString("receipt_code"))
+                .put("sender_label", item.optString("sender_label", ""))
                 .put("sender_phone", item.opt("sender_phone") ?: JSONObject.NULL)
                 .put("amount", item.getInt("amount"))
                 .put("received_at", item.getString("received_at"))
