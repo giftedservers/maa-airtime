@@ -26,7 +26,7 @@ class MainActivity : Activity() {
     private lateinit var queueText: TextView
     private lateinit var lastNotificationText: TextView
     private lateinit var lastEventText: TextView
-    private lateinit var lastSyncText
+    private lateinit var lastSyncText: TextView
     private lateinit var parserText: TextView
     private lateinit var syncButton: Button
     private var syncInProgress = false
