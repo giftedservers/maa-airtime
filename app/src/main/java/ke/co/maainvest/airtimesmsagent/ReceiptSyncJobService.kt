@@ -6,39 +6,68 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 
+/** Background retry worker. The manual Sync button uses an immediate worker instead. */
 class ReceiptSyncJobService : JobService() {
-    @Volatile private var running = false
-    private var worker: Thread? = null
+    @Volatile private var worker: Thread? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
-        if (running) return true
-        running = true
-        worker = Thread {
-            val retry = try { ApiClient.flushPending(applicationContext) } catch (_: Exception) { true }
-            running = false
-            jobFinished(params, retry)
-        }.apply { name = "maa-airtime-receipt-sync"; start() }
+        if (worker?.isAlive == true) return true
+        val thread = Thread({
+            val retry = try {
+                ApiClient.flushPending(applicationContext)
+            } catch (e: Exception) {
+                SecureStore.putPlain(
+                    applicationContext,
+                    "last_sync",
+                    "Background sync error: ${(e.message ?: e.javaClass.simpleName).take(140)}"
+                )
+                true
+            }
+            Handler(Looper.getMainLooper()).post {
+                worker = null
+                jobFinished(params, retry)
+            }
+        }, "maa-airtime-receipt-sync")
+        worker = thread
+        thread.start()
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
         worker?.interrupt()
-        running = false
+        worker = null
         return true
     }
 
     companion object {
         private const val JOB_ID = 48126
 
+        /** Never let JobScheduler/device-policy issues crash the UI or SMS listener. */
         fun schedule(context: Context) {
-            val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
-            val component = ComponentName(context, ReceiptSyncJobService::class.java)
-            val builder = JobInfo.Builder(JOB_ID, component)
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setBackoffCriteria(30_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
-                .setPersisted(true)
-            scheduler.schedule(builder.build())
+            try {
+                val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler
+                    ?: return
+                val component = ComponentName(context, ReceiptSyncJobService::class.java)
+                // BootCompletedReceiver re-queues work after restart; no persisted job is needed.
+                val builder = JobInfo.Builder(JOB_ID, component)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setBackoffCriteria(30_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                val result = scheduler.schedule(builder.build())
+                if (result != JobScheduler.RESULT_SUCCESS) {
+                    SecureStore.putPlain(context, "last_sync", "Background retry could not be scheduled; use Sync pending reports now")
+                }
+            } catch (e: Exception) {
+                runCatching {
+                    SecureStore.putPlain(
+                        context,
+                        "last_sync",
+                        "Background retry unavailable: ${(e.message ?: e.javaClass.simpleName).take(120)}"
+                    )
+                }
+            }
         }
     }
 }
