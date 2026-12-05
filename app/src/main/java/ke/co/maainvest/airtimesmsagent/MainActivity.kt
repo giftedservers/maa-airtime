@@ -24,8 +24,9 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var listenerText: TextView
     private lateinit var queueText: TextView
+    private lateinit var lastNotificationText: TextView
     private lateinit var lastEventText: TextView
-    private lateinit var lastSyncText: TextView
+    private lateinit var lastSyncText
     private lateinit var parserText: TextView
     private lateinit var syncButton: Button
     private var syncInProgress = false
@@ -112,10 +113,12 @@ class MainActivity : Activity() {
         sync.addView(sectionTitle("3. Reporting status"))
         statusText = text("", 14, Color.rgb(70, 83, 100), false)
         queueText = text("", 14, Color.rgb(8, 127, 91), true)
+        lastNotificationText = text("", 13, Color.rgb(92, 105, 122), false)
         lastEventText = text("", 13, Color.rgb(92, 105, 122), false)
         lastSyncText = text("", 13, Color.rgb(92, 105, 122), false)
         sync.addView(statusText)
         sync.addView(queueText)
+        sync.addView(lastNotificationText)
         sync.addView(lastEventText)
         sync.addView(lastSyncText)
         syncButton = button("Sync pending reports now") {
@@ -241,15 +244,17 @@ class MainActivity : Activity() {
     private fun refreshStatus() {
         if (!::statusText.isInitialized) return
         val enabled = isNotificationAccessEnabled()
+        val serviceState = SecureStore.getPlain(this, "listener_state", "Listener has not connected since app install")
         listenerText.text = if (enabled) {
-            "Notification access: ENABLED"
+            "Notification access: ENABLED\\n$serviceState"
         } else {
             "Notification access: NOT ENABLED — switch on MAA Airtime SMS Agent in Android settings"
         }
         listenerText.setTextColor(if (enabled) Color.rgb(8, 127, 91) else Color.rgb(174, 91, 15))
         val configured = ApiClient.token(this).length >= 40
-        statusText.text = "Server connection: ${if (configured) "configured" else "not configured"}"
+        statusText.text = "Connection settings: ${if (configured) "saved (endpoint and token present)" else "not configured"}"
         queueText.text = "Reports waiting to send: ${runCatching { ReceiptQueue.count(this) }.getOrDefault(0)}"
+        lastNotificationText.text = "Last SMS notification: " + SecureStore.getPlain(this, "last_sms_notification", "No SMS notification seen yet")
         lastEventText.text = SecureStore.getPlain(this, "last_local_event", "No airtime receipt detected yet")
         lastSyncText.text = "Last server update: " + SecureStore.getPlain(this, "last_sync", "No report sent yet")
     }
