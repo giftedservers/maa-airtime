@@ -1,8 +1,11 @@
 package ke.co.maainvest.airtimesmsagent
 
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
@@ -13,9 +16,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
-import android.content.ComponentName
 
 class MainActivity : Activity() {
     private lateinit var endpointInput: EditText
@@ -27,6 +27,8 @@ class MainActivity : Activity() {
     private lateinit var lastEventText: TextView
     private lateinit var lastSyncText: TextView
     private lateinit var parserText: TextView
+    private lateinit var syncButton: Button
+    private var syncInProgress = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -116,11 +118,10 @@ class MainActivity : Activity() {
         sync.addView(queueText)
         sync.addView(lastEventText)
         sync.addView(lastSyncText)
-        sync.addView(button("Sync pending reports now") {
-            ReceiptSyncJobService.schedule(this)
-            Toast.makeText(this, "Sync scheduled when internet is available", Toast.LENGTH_SHORT).show()
-            refreshStatus()
-        })
+        syncButton = button("Sync pending reports now") {
+            syncPendingReportsNow()
+        }
+        sync.addView(syncButton)
         root.addView(sync)
         root.addView(spacer(14))
 
@@ -149,9 +150,92 @@ class MainActivity : Activity() {
         })
         root.addView(test)
         root.addView(spacer(10))
-        root.addView(text("Privacy: only receipt code, amount, sender number (when present) and received time are sent over HTTPS. No message body, OTP, PIN or inbox data is transmitted.", 12, Color.rgb(110, 120, 135), false))
+        root.addView(text(
+            "Privacy: only receipt code, amount, sender number (when present) and received time are sent over HTTPS. No message body, OTP, PIN or inbox data is transmitted.",
+            12, Color.rgb(110, 120, 135), false
+        ))
 
         setContentView(scroll)
+    }
+
+    /**
+     * Run manual sync immediately on a worker thread. Previously this button only
+     * queued JobScheduler work, which could look like a crash or do nothing on some
+     * handset/ROM combinations. The queue is retained for retry when the server is
+     * unavailable or rejects a report.
+     */
+    private fun syncPendingReportsNow() {
+        if (syncInProgress) {
+            Toast.makeText(this, "A sync is already running", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        try {
+            if (ApiClient.token(this).length < 40) {
+                statusText.text = "Server connection: add the device token first"
+                Toast.makeText(this, "Save the MAA INVEST device token first", Toast.LENGTH_LONG).show()
+                return
+            }
+
+            val queued = ReceiptQueue.count(this)
+            if (queued <= 0) {
+                SecureStore.putPlain(this, "last_sync", "No pending receipt reports to send")
+                refreshStatus()
+                Toast.makeText(this, "There are no pending reports to sync", Toast.LENGTH_SHORT).show()
+                return
+            }
+
+            syncInProgress = true
+            syncButton.isEnabled = false
+            syncButton.text = "Syncing ${queued} report(s)…"
+            statusText.text = "Server connection: syncing ${queued} pending report(s)…"
+
+            Thread({
+                try {
+                    ApiClient.flushPending(applicationContext)
+                } catch (e: Exception) {
+                    val reason = (e.message ?: e.javaClass.simpleName).take(160)
+                    runCatching {
+                        SecureStore.putPlain(
+                            applicationContext,
+                            "last_sync",
+                            "Sync failed: $reason. Reports remain saved on this phone."
+                        )
+                    }
+                }
+
+                runOnUiThread {
+                    syncInProgress = false
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+
+                    syncButton.isEnabled = true
+                    syncButton.text = "Sync pending reports now"
+                    refreshStatus()
+
+                    val remaining = runCatching { ReceiptQueue.count(this) }.getOrDefault(0)
+                    if (remaining > 0) {
+                        // Retry in the background when connectivity returns.
+                        ReceiptSyncJobService.schedule(applicationContext)
+                    }
+                    val result = SecureStore.getPlain(
+                        this,
+                        "last_sync",
+                        "Sync finished"
+                    )
+                    Toast.makeText(this, result, Toast.LENGTH_LONG).show()
+                }
+            }, "maa-manual-receipt-sync").start()
+        } catch (e: Exception) {
+            syncInProgress = false
+            if (::syncButton.isInitialized) {
+                syncButton.isEnabled = true
+                syncButton.text = "Sync pending reports now"
+            }
+            val message = (e.message ?: "Unable to start sync").take(160)
+            runCatching { SecureStore.putPlain(this, "last_sync", "Sync could not start: $message") }
+            refreshStatus()
+            Toast.makeText(this, "Sync could not start: $message", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun refreshStatus() {
@@ -165,15 +249,19 @@ class MainActivity : Activity() {
         listenerText.setTextColor(if (enabled) Color.rgb(8, 127, 91) else Color.rgb(174, 91, 15))
         val configured = ApiClient.token(this).length >= 40
         statusText.text = "Server connection: ${if (configured) "configured" else "not configured"}"
-        queueText.text = "Reports waiting to send: ${ReceiptQueue.count(this)}"
+        queueText.text = "Reports waiting to send: ${runCatching { ReceiptQueue.count(this) }.getOrDefault(0)}"
         lastEventText.text = SecureStore.getPlain(this, "last_local_event", "No airtime receipt detected yet")
         lastSyncText.text = "Last server update: " + SecureStore.getPlain(this, "last_sync", "No report sent yet")
     }
 
     private fun isNotificationAccessEnabled(): Boolean {
-        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
-        val component = ComponentName(this, AirtimeNotificationListener::class.java).flattenToString()
-        return enabled.split(":").any { it.equals(component, ignoreCase = true) }
+        return try {
+            val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
+            val component = ComponentName(this, AirtimeNotificationListener::class.java).flattenToString()
+            enabled.split(":").any { it.equals(component, ignoreCase = true) }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
@@ -198,9 +286,10 @@ class MainActivity : Activity() {
         setSingleLine(false)
         setPadding(dp(12), dp(10), dp(12), dp(10))
         background = rounded(Color.rgb(248, 250, 252), dp(10), Color.rgb(220, 226, 234))
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(6)
-        }
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(6) }
     }
 
     private fun button(value: String, action: () -> Unit): Button = Button(this).apply {
@@ -208,9 +297,10 @@ class MainActivity : Activity() {
         isAllCaps = false
         textSize = 14f
         setOnClickListener { action() }
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(8)
-        }
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) }
     }
 
     private fun text(value: String, size: Int, color: Int, bold: Boolean): TextView = TextView(this).apply {
