@@ -1,6 +1,7 @@
 package ke.co.maainvest.airtimesmsagent
 
 import android.app.Notification
+import android.app.Person
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -13,6 +14,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class AirtimeNotificationListener : NotificationListenerService() {
     private val syncRunning = AtomicBoolean(false)
+    // Use a single-backslash word boundary in this raw Kotlin regex.
+    private val safaricomLabelPattern = Regex("""(?i)\bsafaricom\b""")
+    private val airtimeReceiptCluePattern = Regex("""(?i)\b(?:sambaza|subscriber\s+(?:\+?254|0)?[17][0-9]{8}\s+transferred)\b""")
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -29,7 +33,12 @@ class AirtimeNotificationListener : NotificationListenerService() {
         if (!isSmsApplication(sbn.packageName)) return
         val notification = sbn.notification ?: return
         val extras = notification.extras ?: Bundle.EMPTY
-        val titleFallback = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val titleFallbacks = listOf(
+            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+            extras.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString(),
+            extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
+            extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
+        ).filterNotNull().filter { it.isNotBlank() }
         val textCandidates = extractMessages(extras, notification.tickerText)
         val visibleChars = textCandidates.sumOf { it.second.length }
         SecureStore.putPlain(
@@ -56,8 +65,8 @@ class AirtimeNotificationListener : NotificationListenerService() {
             // Prefer the title that explicitly identifies Safaricom. Some SMS
             // apps expose the sender contact in MessagingStyle and the thread
             // title separately, so inspect both without uploading either body.
-            val safaricomTitle = listOf(title, titleFallback)
-                .firstOrNull { Regex("""(?i)\\bsafaricom\\b""").containsMatchIn(it) }
+            val safaricomTitle = (listOf(title) + titleFallbacks)
+                .firstOrNull { safaricomLabelPattern.containsMatchIn(it) }
                 .orEmpty()
             val parsed = ReceiptParser.parse(
                 senderTitle = safaricomTitle,
@@ -85,11 +94,21 @@ class AirtimeNotificationListener : NotificationListenerService() {
         }
 
         if (!recognised) {
-            SecureStore.putPlain(
-                applicationContext,
-                "last_local_event",
-                "SMS notification received from ${sbn.packageName}, but it did not match an incoming airtime receipt. Check that the Safaricom message preview is complete."
-            )
+            val looksLikeAirtime = textCandidates.any { (_, body, _) ->
+                airtimeReceiptCluePattern.containsMatchIn(body)
+            }
+            val safaricomLabelVisible = textCandidates.any { (title, _, _) ->
+                (listOf(title) + titleFallbacks).any { safaricomLabelPattern.containsMatchIn(it) }
+            }
+            val diagnostic = when {
+                looksLikeAirtime && !safaricomLabelVisible ->
+                    "Airtime-like SMS preview received, but Android did not expose Safaricom as the notification sender. Check the SMS app's sender/title preview. The message was not queued."
+                looksLikeAirtime ->
+                    "A Safaricom-looking SMS notification was received, but its text did not match a supported incoming airtime receipt. Check the full notification preview."
+                else ->
+                    "SMS notification received from ${sbn.packageName}, but it was not recognised as an incoming airtime receipt."
+            }
+            SecureStore.putPlain(applicationContext, "last_local_event", diagnostic)
         }
     }
 
@@ -109,7 +128,7 @@ class AirtimeNotificationListener : NotificationListenerService() {
                 when (parcelable) {
                     is Notification.MessagingStyle.Message -> {
                         val body = parcelable.text?.toString().orEmpty()
-                        val sender = parcelable.sender?.toString().orEmpty()
+                        val sender = parcelable.sender?.name?.toString().orEmpty()
                         if (body.isNotBlank()) {
                             result += Triple(sender, body, parcelable.timestamp)
                         }
@@ -117,7 +136,12 @@ class AirtimeNotificationListener : NotificationListenerService() {
                     is Bundle -> {
                         val body = parcelable.getCharSequence("text")?.toString().orEmpty()
                         if (body.isNotBlank()) {
-                            val sender = parcelable.getCharSequence("sender")?.toString().orEmpty()
+                            val senderValue = parcelable.get("sender")
+                            val sender = when (senderValue) {
+                                is CharSequence -> senderValue.toString()
+                                is Person -> senderValue.name?.toString().orEmpty()
+                                else -> ""
+                            }
                             val timestamp = parcelable.getLong("time", 0L)
                             result += Triple(sender, body, timestamp)
                         }
