@@ -60,9 +60,9 @@ class MainActivity : Activity() {
         root.addView(spacer(16))
 
         val notice = card()
-        notice.addView(text("Admin approval stays mandatory", 16, Color.rgb(24, 36, 52), true))
+        notice.addView(text("Automatic receipt reporting", 16, Color.rgb(24, 36, 52), true))
         notice.addView(text(
-            "This handset reports detected airtime receipt SMS details to MAA INVEST. It does not approve requests or send M-Pesa. A Super Admin must verify the airtime and approve the payout.",
+            "This handset reports Safaricom airtime receipt details to MAA INVEST over HTTPS. The server matches the receipt and handles the M-Pesa payout automatically when the match is certain. Admin intervention is reserved for stuck or exceptional cases. This handset never sends M-Pesa itself.",
             14, Color.rgb(70, 83, 100), false
         ))
         root.addView(notice)
@@ -175,16 +175,21 @@ class MainActivity : Activity() {
 
         try {
             if (ApiClient.token(this).length < 40) {
-                statusText.text = "Server connection: add the device token first"
-                Toast.makeText(this, "Save the MAA INVEST device token first", Toast.LENGTH_LONG).show()
+                val message = "Not connected: save the MAA INVEST endpoint and device token first."
+                statusText.text = message
+                lastSyncText.text = "Last server update: $message"
+                SecureStore.putPlain(this, "last_sync", message)
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 return
             }
 
             val queued = ReceiptQueue.count(this)
             if (queued <= 0) {
-                SecureStore.putPlain(this, "last_sync", "No pending receipt reports to send")
-                refreshStatus()
-                Toast.makeText(this, "There are no pending reports to sync", Toast.LENGTH_SHORT).show()
+                val message = "Nothing to send yet: no airtime receipt has been detected and queued. Sync only sends reports already detected by the SMS listener. Send a new test Sambaza to this phone, then check the Last SMS notification and Last local event lines above."
+                SecureStore.putPlain(this, "last_sync", message)
+                lastSyncText.text = "Last server update: $message"
+                statusText.text = "Connection settings saved; waiting for a detected airtime receipt."
+                Toast.makeText(this, "No receipt is queued yet. Check the detection status above.", Toast.LENGTH_LONG).show()
                 return
             }
 
@@ -199,11 +204,8 @@ class MainActivity : Activity() {
                 } catch (e: Exception) {
                     val reason = (e.message ?: e.javaClass.simpleName).take(160)
                     runCatching {
-                        SecureStore.putPlain(
-                            applicationContext,
-                            "last_sync",
-                            "Sync failed: $reason. Reports remain saved on this phone."
-                        )
+                        val message = "Sync failed: $reason. Reports remain saved on this phone."
+                        SecureStore.putPlain(applicationContext, "last_sync", message)
                     }
                 }
 
