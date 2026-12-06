@@ -138,6 +138,19 @@ class NotificationSourcePolicyTest {
     }
 }
 
+class NotificationAccessSettingsTest {
+    @Test
+    fun detectsOnlyTheExactNotificationListenerComponent() {
+        val component = "ke.co.maainvest.airtimesmsagent/.AirtimeNotificationListener"
+        assertTrue(isNotificationListenerListed(component, component))
+        assertTrue(isNotificationListenerListed("other.pkg/.Listener:$component", component))
+        assertFalse(isNotificationListenerListed(null, component))
+        assertFalse(isNotificationListenerListed("", component))
+        assertFalse(isNotificationListenerListed("other.pkg/.Listener", component))
+        assertFalse(isNotificationListenerListed("$component.extra", component))
+    }
+}
+
 class ReceiptQueueAcknowledgementTest {
     @Test
     fun onlyAcknowledgedReceiptCodesAreRemoved() {

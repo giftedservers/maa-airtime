@@ -65,8 +65,9 @@ object ApiClient {
      *
      * The notification sender title is user/device-controlled, not a carrier
      * signature. Every API payload therefore carries a fixed UNVERIFIED label.
-     * The current MAA INVEST endpoint uses that label to keep reports in the
-     * admin-verification path rather than invoking automatic B2C payout.
+     * The server must make the payout decision from its order-matching rules:
+     * clear, unique phone/amount/receiving-line matches are automatic; exceptions
+     * such as mismatches or uncertain outcomes are routed to admin review.
      */
     @Synchronized
     fun flushPending(context: Context): Boolean {

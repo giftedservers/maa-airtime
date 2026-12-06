@@ -1,13 +1,17 @@
 package ke.co.maainvest.airtimesmsagent
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Build
 import android.provider.Settings
+import android.net.Uri
 import android.text.InputType
 import android.view.View
 import android.widget.Button
@@ -61,9 +65,9 @@ class MainActivity : Activity() {
         root.addView(spacer(16))
 
         val notice = card()
-        notice.addView(text("Secure receipt reporting — manual verification", 16, Color.rgb(24, 36, 52), true))
+        notice.addView(text("Automatic matching and M-Pesa payouts", 16, Color.rgb(24, 36, 52), true))
         notice.addView(text(
-            "This handset sends unverified airtime-notification reports to MAA INVEST over HTTPS. Notification titles and SMS text can be spoofed; reports are marked unverified and must be checked by an administrator against the receiving Safaricom line before any M-Pesa payout. This handset never sends M-Pesa itself.",
+            "This handset securely reports detected airtime receipt details to MAA INVEST. The server compares the sender phone and amount with the eligible request and receiving line. Clear, unique matches are paid automatically through M-Pesa. Only mismatches, duplicates, or uncertain results go to administrator review. The app never sends M-Pesa itself.",
             14, Color.rgb(70, 83, 100), false
         ))
         root.addView(notice)
@@ -99,17 +103,16 @@ class MainActivity : Activity() {
         val access = card()
         access.addView(sectionTitle("2. Allow SMS notification access"))
         access.addView(text(
-            "Set the handset's SMS application as the Android default SMS app, then enable notification access here. MAA Airtime only processes notifications from that default SMS app; it does not scan the inbox or upload full message text. Keep SMS notifications and message previews enabled on this dedicated receiving phone. The backend must verify each receipt independently.",
+            "Keep your normal messaging app selected as Android's default SMS app. MAA Airtime only processes visible notifications from that app; it does not scan your inbox or request broad SMS-reading permissions. Keep SMS notifications and message previews enabled on the receiving phone. On Android 13 and newer, a manually installed APK may need one extra step: allow restricted settings for MAA Airtime before the notification-access switch can be enabled.",
             14, Color.rgb(70, 83, 100), false
         ))
         listenerText = text("Checking notification access…", 14, Color.rgb(92, 105, 122), true)
         access.addView(listenerText)
         access.addView(button("Open Android notification access settings") {
-            try {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            } catch (_: Exception) {
-                Toast.makeText(this, "Open Android Settings → Special app access → Notification access", Toast.LENGTH_LONG).show()
-            }
+            openNotificationAccessSettings()
+        })
+        access.addView(button("Fix “App was denied access” / restricted settings") {
+            showNotificationAccessHelp()
         })
         root.addView(access)
         root.addView(spacer(14))
@@ -252,9 +255,9 @@ class MainActivity : Activity() {
         val enabled = isNotificationAccessEnabled()
         val serviceState = SecureStore.getPlain(this, "listener_state", "Listener has not connected since app install")
         listenerText.text = if (enabled) {
-            "Notification access: ENABLED\\n$serviceState"
+            "Notification access: ENABLED\n$serviceState"
         } else {
-            "Notification access: NOT ENABLED — switch on MAA Airtime SMS Agent in Android settings"
+            "Notification access: NOT ENABLED\nIf Android says access was denied or the switch is greyed out, use the restricted-settings help below."
         }
         listenerText.setTextColor(if (enabled) Color.rgb(8, 127, 91) else Color.rgb(174, 91, 15))
         val configured = ApiClient.isValidDeviceToken(ApiClient.token(this))
@@ -265,11 +268,57 @@ class MainActivity : Activity() {
         lastSyncText.text = "Last server update: " + SecureStore.getPlain(this, "last_sync", "No report sent yet")
     }
 
+    private fun openNotificationAccessSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Open Settings → Apps → Special app access → Notification access", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun openThisAppSettings() {
+        try {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", packageName, null)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Open Android Settings → Apps → MAA Airtime SMS Agent", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showNotificationAccessHelp() {
+        val message = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            "Android can block notification access for apps installed from downloaded APK files. To allow it:\n\n" +
+                "1. Tap “Open app info” below.\n" +
+                "2. On the app info screen, tap the three-dot menu (⋮).\n" +
+                "3. Choose “Allow restricted settings” and confirm with your PIN or fingerprint.\n" +
+                "4. Return to MAA Airtime and tap “Open notification access settings”.\n" +
+                "5. Select MAA INVEST Airtime Receipt Listener and turn on access.\n\n" +
+                "If “Allow restricted settings” is not shown, first open Notification access and tap the disabled MAA Airtime switch once to display Android’s warning. Then return to app info and check the three-dot menu again."
+        } else {
+            "Enable MAA INVEST Airtime Receipt Listener under Android Settings → Apps → Special app access → Notification access. Return to this app afterward; its status refreshes automatically."
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Enable airtime notification detection")
+            .setMessage(message)
+            .setPositiveButton("Open app info") { _, _ -> openThisAppSettings() }
+            .setNeutralButton("Open notification access") { _, _ -> openNotificationAccessSettings() }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
     private fun isNotificationAccessEnabled(): Boolean {
+        val component = ComponentName(this, AirtimeNotificationListener::class.java)
         return try {
-            val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
-            val component = ComponentName(this, AirtimeNotificationListener::class.java).flattenToString()
-            enabled.split(":").any { it.equals(component, ignoreCase = true) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                getSystemService(NotificationManager::class.java)
+                    ?.isNotificationListenerAccessGranted(component) == true
+            } else {
+                val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
+                isNotificationListenerListed(enabled, component.flattenToString())
+            }
         } catch (_: Exception) {
             false
         }
