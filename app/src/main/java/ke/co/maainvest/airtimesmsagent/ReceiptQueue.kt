@@ -4,6 +4,9 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal fun shouldRetainReceipt(receiptCode: String, acknowledgedCodes: Set<String>): Boolean =
+    receiptCode.isBlank() || receiptCode !in acknowledgedCodes
+
 object ReceiptQueue {
     private const val QUEUE_KEY = "pending_receipt_reports"
     private val lock = Any()
@@ -46,7 +49,7 @@ object ReceiptQueue {
         for (i in 0 until current.length()) {
             val item = current.optJSONObject(i) ?: continue
             val code = item.optString("receipt_code")
-            if (code !in acknowledgedCodes) retained.put(item)
+            if (shouldRetainReceipt(code, acknowledgedCodes)) retained.put(item)
         }
         SecureStore.put(context, QUEUE_KEY, retained.toString())
     }

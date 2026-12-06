@@ -80,6 +80,16 @@ class ReceiptParserSecurityTest {
     }
 
     @Test
+    fun rejectsFractionalShillingReceipts() {
+        val receipt = ReceiptParser.parse(
+            "Safaricom",
+            "You have received Ksh 30.50 airtime from 0712345678. Receipt number QAB12CD34E",
+            1_780_000_000_000L
+        )
+        assertNull(receipt)
+    }
+
+    @Test
     fun acceptsSafaricomSambazaReceiptWithoutUploadingSmsBody() {
         val receipt = ReceiptParser.parse(
             "Safaricom",
@@ -90,5 +100,27 @@ class ReceiptParserSecurityTest {
         assertEquals(30, receipt!!.amount)
         assertEquals("+254702055144", receipt.senderPhone)
         assertTrue(receipt.receiptCode.startsWith("SMS-"))
+    }
+}
+ 
+class NotificationSourcePolicyTest {
+    @Test
+    fun acceptsOnlyTheSelectedDefaultSmsApplication() {
+        assertTrue(isDefaultSmsApplication("com.google.android.apps.messaging", "com.google.android.apps.messaging"))
+        assertTrue(isDefaultSmsApplication("com.Samsung.android.messaging", "COM.SAMSUNG.ANDROID.MESSAGING"))
+        assertFalse(isDefaultSmsApplication("com.google.android.apps.messaging", "com.samsung.android.messaging"))
+        assertFalse(isDefaultSmsApplication(null, "com.google.android.apps.messaging"))
+        assertFalse(isDefaultSmsApplication("", "com.google.android.apps.messaging"))
+    }
+}
+
+class ReceiptQueueAcknowledgementTest {
+    @Test
+    fun onlyAcknowledgedReceiptCodesAreRemoved() {
+        val acknowledged = setOf("RCP-ACCEPTED")
+        assertFalse(shouldRetainReceipt("RCP-ACCEPTED", acknowledged))
+        assertTrue(shouldRetainReceipt("RCP-FAILED", acknowledged))
+        assertTrue(shouldRetainReceipt("RCP-ARRIVED-DURING-SYNC", acknowledged))
+        assertTrue(shouldRetainReceipt("", acknowledged))
     }
 }

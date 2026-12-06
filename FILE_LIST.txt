@@ -1,5 +1,8 @@
 MAA Airtime SMS Agent — Kotlin Android project
 
+- README.md — setup, privacy, API contract, build and release signing
+- .gitignore — build artifacts, local configuration, and signing-secret exclusions
+
 Root files:
 - README.md
 - APP_BUILD_STATUS.txt

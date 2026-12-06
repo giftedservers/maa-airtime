@@ -63,7 +63,7 @@ class MainActivity : Activity() {
         val notice = card()
         notice.addView(text("Automatic receipt reporting", 16, Color.rgb(24, 36, 52), true))
         notice.addView(text(
-            "This handset reports Safaricom airtime receipt details to MAA INVEST over HTTPS. The server matches the receipt and handles the M-Pesa payout automatically when the match is certain. Admin intervention is reserved for stuck or exceptional cases. This handset never sends M-Pesa itself.",
+            "This handset reports Safaricom airtime receipt details to MAA INVEST over HTTPS. The MAA INVEST backend must independently verify each receipt and determine whether an M-Pesa payout can proceed. This handset never sends M-Pesa itself.",
             14, Color.rgb(70, 83, 100), false
         ))
         root.addView(notice)
@@ -99,7 +99,7 @@ class MainActivity : Activity() {
         val access = card()
         access.addView(sectionTitle("2. Allow SMS notification access"))
         access.addView(text(
-            "The app listens to new message notifications from your SMS app. It does not read the whole SMS inbox or upload full message text. Automatic payouts require the notification sender label to identify as Safaricom. Keep SMS notifications enabled and message previews visible on this dedicated receiving phone.",
+            "Set the handset's SMS application as the Android default SMS app, then enable notification access here. MAA Airtime only processes notifications from that default SMS app; it does not scan the inbox or upload full message text. Keep SMS notifications and message previews enabled on this dedicated receiving phone. The backend must verify each receipt independently.",
             14, Color.rgb(70, 83, 100), false
         ))
         listenerText = text("Checking notification access…", 14, Color.rgb(92, 105, 122), true)

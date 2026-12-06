@@ -8,9 +8,15 @@ import android.service.notification.StatusBarNotification
 import android.provider.Telephony
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** True only when the notification package is the handset's selected default SMS app. */
+internal fun isDefaultSmsApplication(defaultSmsPackage: String?, candidatePackage: String): Boolean =
+    !defaultSmsPackage.isNullOrBlank() &&
+        defaultSmsPackage.equals(candidatePackage, ignoreCase = true)
+
 /**
  * Uses Android Notification Access instead of requesting READ_SMS/RECEIVE_SMS.
- * It sees new SMS notifications only; it does not scan the handset inbox.
+ * It processes notifications from the selected default SMS app only; it does
+ * not scan the handset inbox. The backend must independently validate receipts.
  */
 class AirtimeNotificationListener : NotificationListenerService() {
     private val syncRunning = AtomicBoolean(false)
@@ -163,22 +169,10 @@ class AirtimeNotificationListener : NotificationListenerService() {
     }
 
     private fun isSmsApplication(packageName: String): Boolean {
-        val pkg = packageName.lowercase()
         val defaultSmsPackage = runCatching {
-            Telephony.Sms.getDefaultSmsPackage(this)?.lowercase()
+            Telephony.Sms.getDefaultSmsPackage(this)
         }.getOrNull()
-        if (!defaultSmsPackage.isNullOrBlank() && pkg == defaultSmsPackage) return true
-
-        return pkg in setOf(
-            "com.google.android.apps.messaging",
-            "com.samsung.android.messaging",
-            "com.android.messaging",
-            "com.android.mms",
-            "com.coloros.messaging",
-            "com.miui.mms",
-            "com.oneplus.mms",
-            "com.transsion.messaging"
-        ) || pkg.contains("messaging") || pkg.endsWith(".mms") || pkg.contains("sms")
+        return isDefaultSmsApplication(defaultSmsPackage, packageName)
     }
 
     /** Push immediately on a worker thread; JobScheduler remains the retry path. */
