@@ -68,7 +68,7 @@ class MainActivity : Activity() {
         val notice = card()
         notice.addView(text("Automatic matching and M-Pesa payouts", 16, Color.rgb(24, 36, 52), true))
         notice.addView(text(
-            "This handset securely reports detected airtime receipt details to MAA INVEST. The server compares the sender phone and amount with the eligible request and receiving line. Clear, unique matches are paid automatically through M-Pesa. Only mismatches, duplicates, or uncertain results go to administrator review. The app never sends M-Pesa itself.",
+            "This handset securely reports detected airtime receipt details to MAA INVEST, even when this screen is closed. Keep notification access enabled and do not Force stop the app. On phones with aggressive battery controls, allow unrestricted background battery use or Auto-start. Clear, unique matches are paid automatically through M-Pesa; only mismatches, duplicates, or uncertain results go to administrator review. The app never sends M-Pesa itself.",
             14, Color.rgb(70, 83, 100), false
         ))
         root.addView(notice)
@@ -104,7 +104,7 @@ class MainActivity : Activity() {
         val access = card()
         access.addView(sectionTitle("2. Allow SMS notification access"))
         access.addView(text(
-            "Keep your normal messaging app selected as Android's default SMS app. MAA Airtime only processes visible notifications from that app; it does not scan your inbox or request broad SMS-reading permissions. Keep SMS notifications and message previews enabled on the receiving phone. On Android 13 and newer, a manually installed APK may need one extra step: allow restricted settings for MAA Airtime before the notification-access switch can be enabled.",
+            "Keep your normal messaging app selected as Android's default SMS app. MAA Airtime processes visible notifications from that app even when its screen is closed; it does not scan your inbox or request broad SMS-reading permissions. Keep SMS notifications and message previews enabled. Do not use Android Force stop. On phones with aggressive battery management, allow MAA Airtime unrestricted background battery use or Auto-start. On Android 13 and newer, a manually installed APK may need restricted settings allowed before notification access can be enabled.",
             14, Color.rgb(70, 83, 100), false
         ))
         listenerText = text("Checking notification access…", 14, Color.rgb(92, 105, 122), true)
