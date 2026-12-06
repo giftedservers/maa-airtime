@@ -95,10 +95,36 @@ jobs:
         with:
           gradle-version: '8.13'
 
+      - name: Configure persistent debug signing (when repository secrets are set)
+        id: debug-signing
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.MAA_AIRTIME_DEBUG_KEYSTORE_BASE64 }}
+          DEBUG_KEYSTORE_PASSWORD: ${{ secrets.MAA_AIRTIME_DEBUG_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ] || [ -z "$DEBUG_KEYSTORE_PASSWORD" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Persistent debug signing is not configured. Build tests will run, but no debug APK will be published."
+            exit 0
+          fi
+
+          KEYSTORE_PATH="$RUNNER_TEMP/maa-airtime-debug.jks"
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$DEBUG_KEYSTORE_PASSWORD" -alias maa-airtime-debug >/dev/null
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+          echo "keystore_path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
+
       - name: Run unit tests and build debug plus minified release APK
+        env:
+          MAA_AIRTIME_DEBUG_KEYSTORE_FILE: ${{ steps.debug-signing.outputs.keystore_path }}
+          MAA_AIRTIME_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.MAA_AIRTIME_DEBUG_KEYSTORE_PASSWORD }}
+          MAA_AIRTIME_DEBUG_KEY_ALIAS: maa-airtime-debug
+          MAA_AIRTIME_DEBUG_KEY_PASSWORD: ${{ secrets.MAA_AIRTIME_DEBUG_KEYSTORE_PASSWORD }}
         run: gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease
 
       - name: Upload debug APK for device QA
+        if: steps.debug-signing.outputs.configured == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: maa-airtime-sms-agent-debug-apk

@@ -20,6 +20,28 @@ android {
     // Signing material is supplied only to the protected main-branch release job.
     // Never put keystore bytes, passwords, aliases, or tokens in this repository.
     signingConfigs {
+
+        // CI can supply one long-lived, QA-only signing key so app updates keep
+        // the same certificate and Android does not treat every build as a new sideload.
+        create("debugPersistent") {
+            val debugKeystorePath = System.getenv("MAA_AIRTIME_DEBUG_KEYSTORE_FILE")
+            val debugKeystorePassword = System.getenv("MAA_AIRTIME_DEBUG_KEYSTORE_PASSWORD")
+            val debugKeyAlias = System.getenv("MAA_AIRTIME_DEBUG_KEY_ALIAS")
+            val debugKeyPassword = System.getenv("MAA_AIRTIME_DEBUG_KEY_PASSWORD")
+
+            if (!debugKeystorePath.isNullOrBlank() &&
+                File(debugKeystorePath).isFile &&
+                !debugKeystorePassword.isNullOrBlank() &&
+                !debugKeyAlias.isNullOrBlank() &&
+                !debugKeyPassword.isNullOrBlank()
+            ) {
+                storeFile = File(debugKeystorePath)
+                storePassword = debugKeystorePassword
+                keyAlias = debugKeyAlias
+                keyPassword = debugKeyPassword
+            }
+        }
+
         create("release") {
             val keystorePath = System.getenv("KEYSTORE_FILE")
             val keystorePasswordValue = System.getenv("KEYSTORE_PASSWORD")
@@ -62,6 +84,11 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+
+            val persistentDebugSigning = signingConfigs.getByName("debugPersistent")
+            if (persistentDebugSigning.storeFile != null) {
+                signingConfig = persistentDebugSigning
+            }
         }
     }
 
