@@ -52,14 +52,15 @@ jobs:
               print('\n'.join(blocked))
               sys.exit(1)
           
+          # Construct signatures from fragments so this guard does not match itself.
           markers = [
-              b'-----BEGIN PRIVATE KEY-----',
-              b'-----BEGIN RSA PRIVATE KEY-----',
-              b'-----BEGIN EC PRIVATE KEY-----',
-              b'-----BEGIN OPENSSH PRIVATE KEY-----',
-              b'AKIA',
-              b'ghp_', b'gho_', b'ghu_', b'ghs_', b'ghr_',
-              b'xoxb-', b'xoxp-', b'xoxa-', b'xoxr-', b'xoxs-',
+              b'-----BEGIN ' + b'PRIVATE KEY-----',
+              b'-----BEGIN RSA ' + b'PRIVATE KEY-----',
+              b'-----BEGIN EC ' + b'PRIVATE KEY-----',
+              b'-----BEGIN OPENSSH ' + b'PRIVATE KEY-----',
+              b'AK' + b'IA',
+              b'gh' + b'p_', b'gh' + b'o_', b'gh' + b'u_', b'gh' + b's_', b'gh' + b'r_',
+              b'xox' + b'b-', b'xox' + b'p-', b'xox' + b'a-', b'xox' + b'r-', b'xox' + b's-',
           ]
           found = []
           for name in tracked:
