@@ -2,6 +2,10 @@ package ke.co.maainvest.airtimesmsagent
 
 import android.app.Notification
 import android.app.Person
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -20,19 +24,91 @@ internal fun isDefaultSmsApplication(defaultSmsPackage: String?, candidatePackag
  */
 class AirtimeNotificationListener : NotificationListenerService() {
     private val syncRunning = AtomicBoolean(false)
+    private val networkCallbackRegistered = AtomicBoolean(false)
+    @Volatile private var connectivityManager: ConnectivityManager? = null
+
+    /**
+     * Watch the system's default network while notification access is connected.
+     * If a queued report was held during an outage, retry as soon as Android
+     * reports that the restored connection has validated internet access.
+     */
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            if (hasValidatedInternet(network)) syncQueuedReceiptsIfPending()
+        }
+
+        override fun onCapabilitiesChanged(
+            network: Network,
+            networkCapabilities: NetworkCapabilities
+        ) {
+            if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            ) {
+                syncQueuedReceiptsIfPending()
+            }
+        }
+    }
     // Use a single-backslash word boundary in this raw Kotlin regex.
     private val safaricomLabelPattern = Regex("""(?i)\bsafaricom\b""")
     private val airtimeReceiptCluePattern = Regex("""(?i)\b(?:sambaza|subscriber\s+(?:\+?254|0)?[17][0-9]{8}\s+transferred)\b""")
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        SecureStore.putPlain(applicationContext, "listener_state", "Connected — waiting for Safaricom airtime SMS notifications")
-        if (ReceiptQueue.count(applicationContext) > 0) syncQueuedReceipts()
+        registerNetworkCallback()
+        SecureStore.putPlain(applicationContext, "listener_state", "Connected — monitoring Safaricom airtime SMS notifications in the background")
+        syncQueuedReceiptsIfPending()
     }
 
     override fun onListenerDisconnected() {
+        unregisterNetworkCallback()
         super.onListenerDisconnected()
         SecureStore.putPlain(applicationContext, "listener_state", "Disconnected — re-enable notification access if this continues")
+    }
+
+    override fun onDestroy() {
+        unregisterNetworkCallback()
+        super.onDestroy()
+    }
+
+    private fun registerNetworkCallback() {
+        if (!networkCallbackRegistered.compareAndSet(false, true)) return
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (manager == null) {
+            networkCallbackRegistered.set(false)
+            return
+        }
+        connectivityManager = manager
+        try {
+            manager.registerDefaultNetworkCallback(networkCallback)
+        } catch (_: Exception) {
+            connectivityManager = null
+            networkCallbackRegistered.set(false)
+            SecureStore.putPlain(
+                applicationContext,
+                "last_sync",
+                "Live network monitoring is unavailable; Android background retry remains enabled."
+            )
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        if (!networkCallbackRegistered.getAndSet(false)) return
+        val manager = connectivityManager
+        connectivityManager = null
+        runCatching { manager?.unregisterNetworkCallback(networkCallback) }
+    }
+
+    private fun hasValidatedInternet(network: Network): Boolean {
+        val capabilities = runCatching {
+            connectivityManager?.getNetworkCapabilities(network)
+        }.getOrNull() ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    private fun syncQueuedReceiptsIfPending() {
+        val count = runCatching { ReceiptQueue.count(applicationContext) }.getOrDefault(0)
+        if (count > 0) syncQueuedReceipts()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -175,7 +251,7 @@ class AirtimeNotificationListener : NotificationListenerService() {
         return isDefaultSmsApplication(defaultSmsPackage, packageName)
     }
 
-    /** Push immediately on a worker thread; JobScheduler remains the retry path. */
+    /** Push immediately on a worker thread; validated network callbacks and JobScheduler retry queued reports. */
     private fun syncQueuedReceipts() {
         if (!syncRunning.compareAndSet(false, true)) return
         Thread({
