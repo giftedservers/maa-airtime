@@ -33,6 +33,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SecureStore.clearLegacySensitiveStatus(this)
         buildUi()
     }
 
@@ -70,8 +71,12 @@ class MainActivity : Activity() {
 
         val config = card()
         config.addView(sectionTitle("1. Server connection"))
-        config.addView(label("MAA INVEST API endpoint"))
-        endpointInput = editField(ApiClient.endpoint(this), "https://maainvest.co.ke/api/airtime_swap/sms_receipt.php")
+        config.addView(label("Official MAA INVEST API endpoint (fixed)"))
+        endpointInput = editField(ApiClient.endpoint(this), "https://maainvest.co.ke/api/airtime_swap/sms_receipt.php").apply {
+            isFocusable = false
+            isFocusableInTouchMode = false
+            isClickable = false
+        }
         config.addView(endpointInput)
         config.addView(label("Device token (created by Super Admin)"))
         tokenInput = editField(ApiClient.token(this), "Paste the one-time device token").apply {
@@ -202,9 +207,8 @@ class MainActivity : Activity() {
                 try {
                     ApiClient.flushPending(applicationContext)
                 } catch (e: Exception) {
-                    val reason = (e.message ?: e.javaClass.simpleName).take(160)
                     runCatching {
-                        val message = "Sync failed: $reason. Reports remain saved on this phone."
+                        val message = "Sync failed. Reports remain encrypted on this phone and can be retried."
                         SecureStore.putPlain(applicationContext, "last_sync", message)
                     }
                 }
@@ -236,10 +240,10 @@ class MainActivity : Activity() {
                 syncButton.isEnabled = true
                 syncButton.text = "Sync pending reports now"
             }
-            val message = (e.message ?: "Unable to start sync").take(160)
-            runCatching { SecureStore.putPlain(this, "last_sync", "Sync could not start: $message") }
+            val message = "Unable to start sync. Please try again."
+            runCatching { SecureStore.putPlain(this, "last_sync", message) }
             refreshStatus()
-            Toast.makeText(this, "Sync could not start: $message", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         }
     }
 

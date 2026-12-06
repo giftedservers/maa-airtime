@@ -81,14 +81,14 @@ class AirtimeNotificationListener : NotificationListenerService() {
                 SecureStore.putPlain(
                     applicationContext,
                     "last_local_event",
-                    "Airtime receipt detected: KES ${parsed.amount}, sender ${parsed.senderPhone ?: "not found"}, ${parsed.receiptCode}. Sending report to MAA INVEST."
+                    "Airtime receipt detected: KES ${parsed.amount}; queued for secure reporting to MAA INVEST."
                 )
                 syncQueuedReceipts()
             } else {
                 SecureStore.putPlain(
                     applicationContext,
                     "last_local_event",
-                    "Duplicate receipt ${parsed.receiptCode} ignored; it was already queued on this handset."
+                    "A duplicate receipt was ignored because it was already queued on this handset."
                 )
             }
         }
@@ -191,7 +191,7 @@ class AirtimeNotificationListener : NotificationListenerService() {
                 SecureStore.putPlain(
                     applicationContext,
                     "last_sync",
-                    "Automatic sync failed: ${(e.message ?: e.javaClass.simpleName).take(150)}. Receipt remains queued."
+                    "Automatic sync failed. The receipt remains encrypted on this phone for retry."
                 )
                 true
             } finally {

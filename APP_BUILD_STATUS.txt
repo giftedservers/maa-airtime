@@ -1,11 +1,25 @@
-Android source project created.
+MAA Airtime SMS Agent — security rebuild
 
-This workspace has Java/Kotlin tooling but does not have the Android SDK or Gradle installed, and external downloads are unavailable in this environment. Therefore an APK could not be compiled or device-tested here. Open the project in Android Studio with Android SDK Platform 35 and build the debug APK as described in README.md.
+Build configuration:
+- Android compile SDK / target SDK: 36
+- Android Gradle Plugin: 8.11.0
+- Gradle: 8.13
+- Java: 17
+- App version: 1.1.0 (versionCode 7)
 
-Local Kotlin/JVM parser smoke tests passed for:
-- successful incoming airtime receipt with amount, sender phone and receipt code
-- outgoing airtime message rejection
-- unrelated M-Pesa balance message rejection
-- decimal amount rejection (the server endpoint requires whole KES)
+Security changes in this rebuild:
+- Receipt API URL is restricted to the exact HTTPS MAA INVEST production host and receipt path.
+- Previously saved non-approved endpoints are ignored on upgrade.
+- Receipt synchronization is serialized within the app process.
+- Successful receipts are acknowledged by ID against the live queue, preserving newly received and failed reports.
+- Plaintext status messages no longer include receipt IDs, customer phone numbers, or raw server response/error text.
+- Boot receiver is no longer exported to other apps.
+- Release builds enable R8 code shrinking/obfuscation.
+- GitHub Actions runs local unit tests before assembling the debug APK.
+- CodeQL and weekly Dependabot scans are configured.
 
-Full Android Gradle compilation and handset notification-access testing remain to be done in Android Studio on the target device.
+Verification:
+- Unit tests cover endpoint allowlisting and Safaricom receipt parsing.
+- GitHub Actions is configured to run: testDebugUnitTest and assembleDebug.
+- CodeQL is configured for Java/Kotlin analysis.
+- This commit has not yet been compiled on an Android SDK runner or tested on a physical handset. Check GitHub Actions after the pull request is opened.

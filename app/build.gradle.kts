@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace = "ke.co.maainvest.airtimesmsagent"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "ke.co.maainvest.airtimesmsagent"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 6
-        versionName = "1.0.5"
+        targetSdk = 36
+        versionCode = 7
+        versionName = "1.1.0"
     }
 
     compileOptions {
@@ -24,7 +24,7 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
@@ -32,4 +32,12 @@ android {
             versionNameSuffix = "-debug"
         }
     }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = false
+    }
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
 }

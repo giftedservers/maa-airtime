@@ -22,7 +22,7 @@ class ReceiptSyncJobService : JobService() {
                 SecureStore.putPlain(
                     applicationContext,
                     "last_sync",
-                    "Background sync error: ${(e.message ?: e.javaClass.simpleName).take(140)}"
+                    "Background sync failed; reports remain encrypted on this phone for retry."
                 )
                 true
             }
@@ -64,7 +64,7 @@ class ReceiptSyncJobService : JobService() {
                     SecureStore.putPlain(
                         context,
                         "last_sync",
-                        "Background retry unavailable: ${(e.message ?: e.javaClass.simpleName).take(120)}"
+                        "Background retry is temporarily unavailable. Use manual sync when the app is open."
                     )
                 }
             }
