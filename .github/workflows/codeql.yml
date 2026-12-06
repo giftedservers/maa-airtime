@@ -28,6 +28,57 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Reject sensitive files and credential material
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          import sys
+          
+          tracked = subprocess.check_output(['git', 'ls-files', '-z']).decode().split('\0')
+          tracked = [name for name in tracked if name]
+          blocked_suffixes = {'.sql', '.jks', '.keystore', '.p12', '.pfx', '.pem', '.key', '.apk', '.aab', '.zip', '.bak', '.mobileprovision'}
+          blocked = []
+          for name in tracked:
+              path = Path(name)
+              lowered_parts = [part.lower() for part in path.parts]
+              if any(part == '.env' or part.startswith('.env.') for part in lowered_parts):
+                  blocked.append(name)
+              elif path.suffix.lower() in blocked_suffixes:
+                  blocked.append(name)
+          if blocked:
+              print('Refusing to build: sensitive files or deployment artifacts are tracked:')
+              print('\n'.join(blocked))
+              sys.exit(1)
+          
+          markers = [
+              b'-----BEGIN PRIVATE KEY-----',
+              b'-----BEGIN RSA PRIVATE KEY-----',
+              b'-----BEGIN EC PRIVATE KEY-----',
+              b'-----BEGIN OPENSSH PRIVATE KEY-----',
+              b'AKIA',
+              b'ghp_', b'gho_', b'ghu_', b'ghs_', b'ghr_',
+              b'xoxb-', b'xoxp-', b'xoxa-', b'xoxr-', b'xoxs-',
+          ]
+          found = []
+          for name in tracked:
+              try:
+                  content = Path(name).read_bytes()
+              except OSError:
+                  continue
+              for marker in markers:
+                  if marker in content:
+                      found.append((name, marker.decode('ascii', errors='replace')))
+                      break
+          if found:
+              print('Refusing to build: possible private-key or access-token material was found:')
+              for name, marker in found:
+                  print(f'{name}: marker {marker}')
+              sys.exit(1)
+          print('Sensitive-file and credential-marker scan passed.')
+          PY
+
       - name: Set up Java 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
