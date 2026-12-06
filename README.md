@@ -74,7 +74,7 @@ Notification Access is a broad user-granted permission. Use a dedicated receivin
 
 ## Build locally
 
-Install Android SDK Platform 36, Java 17, and use the checked-in Gradle wrapper:
+Install Android SDK Platform 36 and Java 17, then use the checked-in Gradle launcher script:
 
 ```bash
 ./gradlew testDebugUnitTest assembleDebug assembleRelease

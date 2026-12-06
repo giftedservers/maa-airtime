@@ -37,6 +37,9 @@ if [[ -f "$ARCHIVE" ]]; then
     rm -f "$ARCHIVE"
     rm -rf "$GRADLE_DIST"
   fi
+elif [[ -d "$GRADLE_DIST" ]]; then
+  # Do not trust an extracted cache if its verified source archive is missing.
+  rm -rf "$GRADLE_DIST"
 fi
 
 if [[ ! -f "$ARCHIVE" ]]; then

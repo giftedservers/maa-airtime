@@ -27,6 +27,8 @@ if exist "%GRADLE_ZIP%" (
     del /f /q "%GRADLE_ZIP%" >nul 2>nul
     if exist "%GRADLE_DIST%" rmdir /s /q "%GRADLE_DIST%"
   )
+) else (
+  if exist "%GRADLE_DIST%" rmdir /s /q "%GRADLE_DIST%"
 )
 
 if not exist "%GRADLE_ZIP%" (
