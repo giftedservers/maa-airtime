@@ -151,6 +151,17 @@ class NotificationAccessSettingsTest {
     }
 }
 
+class AutomaticForegroundSyncPolicyTest {
+    @Test
+    fun retriesQueuedReportsOnlyWhenDeviceTokenIsValid() {
+        assertTrue(shouldAutoSyncPendingReports(1, true))
+        assertTrue(shouldAutoSyncPendingReports(5, true))
+        assertFalse(shouldAutoSyncPendingReports(0, true))
+        assertFalse(shouldAutoSyncPendingReports(1, false))
+        assertFalse(shouldAutoSyncPendingReports(0, false))
+    }
+}
+
 class ReceiptQueueAcknowledgementTest {
     @Test
     fun onlyAcknowledgedReceiptCodesAreRemoved() {

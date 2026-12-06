@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshStatus()
+        syncPendingReportsAutomatically()
     }
 
     private fun buildUi() {
@@ -91,8 +92,8 @@ class MainActivity : Activity() {
             try {
                 ApiClient.saveConfig(this, endpointInput.text.toString(), tokenInput.text.toString())
                 Toast.makeText(this, "Connection settings saved securely", Toast.LENGTH_LONG).show()
-                if (ReceiptQueue.count(this) > 0) ReceiptSyncJobService.schedule(this)
                 refreshStatus()
+                syncPendingReportsAutomatically()
             } catch (e: Exception) {
                 Toast.makeText(this, e.message ?: "Check the endpoint and device token", Toast.LENGTH_LONG).show()
             }
@@ -167,6 +168,60 @@ class MainActivity : Activity() {
         ))
 
         setContentView(scroll)
+    }
+
+    /**
+     * Retry reports left in the encrypted queue whenever the app is opened or
+     * returned to the foreground. Detection already triggers an immediate sync;
+     * this foreground retry recovers reports left behind by a previous network
+     * outage or rejected/missing configuration without requiring a manual tap.
+     */
+    private fun syncPendingReportsAutomatically() {
+        if (syncInProgress) return
+        val queued = runCatching { ReceiptQueue.count(this) }.getOrDefault(0)
+        val tokenValid = ApiClient.isValidDeviceToken(ApiClient.token(this))
+        if (!shouldAutoSyncPendingReports(queued, tokenValid)) {
+            if (queued > 0 && !tokenValid) {
+                SecureStore.putPlain(
+                    this,
+                    "last_sync",
+                    "Detected $queued report(s), but they cannot be sent yet. Save the active MAA INVEST device token, then reopen the app."
+                )
+                refreshStatus()
+            }
+            return
+        }
+
+        syncInProgress = true
+        if (::syncButton.isInitialized) {
+            syncButton.isEnabled = false
+            syncButton.text = "Automatically sending $queued report(s)…"
+        }
+        Thread({
+            var retry = false
+            try {
+                retry = ApiClient.flushPending(applicationContext)
+            } catch (_: Exception) {
+                SecureStore.putPlain(
+                    applicationContext,
+                    "last_sync",
+                    "Automatic sync failed. Reports remain encrypted on this phone for retry."
+                )
+                retry = true
+            }
+            if (retry && ReceiptQueue.count(applicationContext) > 0) {
+                ReceiptSyncJobService.schedule(applicationContext)
+            }
+            runOnUiThread {
+                syncInProgress = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (::syncButton.isInitialized) {
+                    syncButton.isEnabled = true
+                    syncButton.text = "Sync pending reports now"
+                }
+                refreshStatus()
+            }
+        }, "maa-auto-foreground-sync").start()
     }
 
     /**
