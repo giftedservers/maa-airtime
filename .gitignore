@@ -21,3 +21,13 @@ captures/
 .env
 .env.*
 secrets/
+
+# Distribution packages and database/website backups
+*.apk
+*.aab
+*.sql
+*.zip
+*.bak
+*.old
+*.orig
+*.log

@@ -13,8 +13,8 @@ android {
         applicationId = "ke.co.maainvest.airtimesmsagent"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.1.1"
+        versionCode = 9
+        versionName = "1.1.2"
     }
 
     // Signing material is supplied only to the protected main-branch release job.

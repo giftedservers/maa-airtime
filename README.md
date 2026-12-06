@@ -17,7 +17,7 @@ Android companion app for reporting Safaricom airtime receipt details to the MAA
 3. The app examines notifications from the default SMS app only and attempts to parse an incoming Safaricom airtime receipt.
 4. Parsed receipt fields are written to an encrypted local queue using an Android Keystore AES-GCM key.
 5. The app submits the receipt details to the fixed MAA INVEST HTTPS endpoint.
-6. The MAA INVEST backend validates the device token and independently verifies/matches the receipt before making any payout decision.
+6. The MAA INVEST backend validates the device token and independently verifies/matches the receipt before making any payout decision. The app sends an unverified label so a receipt report cannot pass the current backend's Safaricom-sender-label check for automatic payout.
 
 The phone is a receipt-reporting agent. It is **not** a payout authority and must never decide that a customer is entitled to M-Pesa based solely on notification text. When Safaricom's SMS contains no explicit carrier reference, the parser creates a local `SMS-...` synthetic identifier from a hash of the notification content, timestamp, and notification key. That value is a local duplicate-protection ID, not a carrier transaction reference; the backend must not treat it as proof of a transfer.
 
@@ -25,12 +25,12 @@ The phone is a receipt-reporting agent. It is **not** a payout authority and mus
 
 The app requests Internet access and boot-completed delivery for retry scheduling. It does not request `READ_SMS`, `RECEIVE_SMS`, contacts, call-log, location, or storage permissions.
 
-Android Notification Access is a sensitive, user-granted capability: while enabled, Android can expose notification content to the listener. The app filters notifications to the selected default SMS application. Raw SMS text is handled in memory for parsing and is not written to preferences or included in API requests.
+Android Notification Access is a sensitive, user-granted capability: while enabled, Android can expose notification content to the listener. The app filters notifications to the selected default SMS application. Raw SMS text is handled in memory for parsing and is not written to preferences or included in API requests. The notification title is only a local filter and is never forwarded as a verified sender identity.
 
-Only these parsed values are sent to the server:
-- receipt/reference code
-- sender label
-- sender phone number, when present in the receipt
+Only these values are sent to the server:
+- explicit labelled receipt/reference code, or a `LOCAL-...` duplicate-protection ID where the SMS has no labelled reference
+- the fixed `UNVERIFIED_DEVICE_REPORT` label (never the contact name or displayed sender title)
+- sender phone number, when present in the notification
 - amount in whole Kenyan shillings
 - received timestamp
 
