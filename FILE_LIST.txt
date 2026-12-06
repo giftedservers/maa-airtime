@@ -1,9 +1,13 @@
 MAA Airtime SMS Agent — Kotlin Android project
 
+- README.md — setup, privacy, API contract, build and release signing
+- .gitignore — build artifacts, local configuration, and signing-secret exclusions
+
 Root files:
 - README.md
 - APP_BUILD_STATUS.txt
 - PARSER_TESTS.txt
+- app/src/test/java/ke/co/maainvest/airtimesmsagent/SecurityRegressionTest.kt
 - settings.gradle.kts
 - build.gradle.kts
 - gradle.properties
@@ -25,4 +29,6 @@ Android app:
 
 No APK is included. See APP_BUILD_STATUS.txt for the build limitation and README.md for build steps.
 
-.github/workflows/build-apk.yml — GitHub Actions APK build workflow
+.github/workflows/main.yml — unit tests and Android APK build
+.github/workflows/codeql.yml — Kotlin/Java security analysis
+.github/dependabot.yml — weekly Gradle and GitHub Actions dependency updates

@@ -33,6 +33,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SecureStore.clearLegacySensitiveStatus(this)
         buildUi()
     }
 
@@ -60,9 +61,9 @@ class MainActivity : Activity() {
         root.addView(spacer(16))
 
         val notice = card()
-        notice.addView(text("Automatic receipt reporting", 16, Color.rgb(24, 36, 52), true))
+        notice.addView(text("Secure receipt reporting — manual verification", 16, Color.rgb(24, 36, 52), true))
         notice.addView(text(
-            "This handset reports Safaricom airtime receipt details to MAA INVEST over HTTPS. The server matches the receipt and handles the M-Pesa payout automatically when the match is certain. Admin intervention is reserved for stuck or exceptional cases. This handset never sends M-Pesa itself.",
+            "This handset sends unverified airtime-notification reports to MAA INVEST over HTTPS. Notification titles and SMS text can be spoofed; reports are marked unverified and must be checked by an administrator against the receiving Safaricom line before any M-Pesa payout. This handset never sends M-Pesa itself.",
             14, Color.rgb(70, 83, 100), false
         ))
         root.addView(notice)
@@ -70,8 +71,12 @@ class MainActivity : Activity() {
 
         val config = card()
         config.addView(sectionTitle("1. Server connection"))
-        config.addView(label("MAA INVEST API endpoint"))
-        endpointInput = editField(ApiClient.endpoint(this), "https://maainvest.co.ke/api/airtime_swap/sms_receipt.php")
+        config.addView(label("Official MAA INVEST API endpoint (fixed)"))
+        endpointInput = editField(ApiClient.endpoint(this), "https://maainvest.co.ke/api/airtime_swap/sms_receipt.php").apply {
+            isFocusable = false
+            isFocusableInTouchMode = false
+            isClickable = false
+        }
         config.addView(endpointInput)
         config.addView(label("Device token (created by Super Admin)"))
         tokenInput = editField(ApiClient.token(this), "Paste the one-time device token").apply {
@@ -94,7 +99,7 @@ class MainActivity : Activity() {
         val access = card()
         access.addView(sectionTitle("2. Allow SMS notification access"))
         access.addView(text(
-            "The app listens to new message notifications from your SMS app. It does not read the whole SMS inbox or upload full message text. Automatic payouts require the notification sender label to identify as Safaricom. Keep SMS notifications enabled and message previews visible on this dedicated receiving phone.",
+            "Set the handset's SMS application as the Android default SMS app, then enable notification access here. MAA Airtime only processes notifications from that default SMS app; it does not scan the inbox or upload full message text. Keep SMS notifications and message previews enabled on this dedicated receiving phone. The backend must verify each receipt independently.",
             14, Color.rgb(70, 83, 100), false
         ))
         listenerText = text("Checking notification access…", 14, Color.rgb(92, 105, 122), true)
@@ -131,7 +136,7 @@ class MainActivity : Activity() {
         val test = card()
         test.addView(sectionTitle("4. Test a Safaricom SMS format"))
         test.addView(text(
-            "Paste a redacted Safaricom airtime-received SMS here to test recognition locally. This test never uploads the text. The live listener only accepts notifications whose sender label identifies as Safaricom.",
+            "Paste a redacted Safaricom airtime-received SMS here to test recognition locally. This test never uploads the text. A Safaricom-looking title is only a local filter; all server reports are explicitly marked unverified.",
             14, Color.rgb(70, 83, 100), false
         ))
         sampleInput = editField("", "Paste sample SMS (remove real phone numbers if sharing)").apply {
@@ -174,7 +179,7 @@ class MainActivity : Activity() {
         }
 
         try {
-            if (ApiClient.token(this).length < 40) {
+            if (!ApiClient.isValidDeviceToken(ApiClient.token(this))) {
                 val message = "Not connected: save the MAA INVEST endpoint and device token first."
                 statusText.text = message
                 lastSyncText.text = "Last server update: $message"
@@ -202,9 +207,8 @@ class MainActivity : Activity() {
                 try {
                     ApiClient.flushPending(applicationContext)
                 } catch (e: Exception) {
-                    val reason = (e.message ?: e.javaClass.simpleName).take(160)
                     runCatching {
-                        val message = "Sync failed: $reason. Reports remain saved on this phone."
+                        val message = "Sync failed. Reports remain encrypted on this phone and can be retried."
                         SecureStore.putPlain(applicationContext, "last_sync", message)
                     }
                 }
@@ -236,10 +240,10 @@ class MainActivity : Activity() {
                 syncButton.isEnabled = true
                 syncButton.text = "Sync pending reports now"
             }
-            val message = (e.message ?: "Unable to start sync").take(160)
-            runCatching { SecureStore.putPlain(this, "last_sync", "Sync could not start: $message") }
+            val message = "Unable to start sync. Please try again."
+            runCatching { SecureStore.putPlain(this, "last_sync", message) }
             refreshStatus()
-            Toast.makeText(this, "Sync could not start: $message", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -253,7 +257,7 @@ class MainActivity : Activity() {
             "Notification access: NOT ENABLED — switch on MAA Airtime SMS Agent in Android settings"
         }
         listenerText.setTextColor(if (enabled) Color.rgb(8, 127, 91) else Color.rgb(174, 91, 15))
-        val configured = ApiClient.token(this).length >= 40
+        val configured = ApiClient.isValidDeviceToken(ApiClient.token(this))
         statusText.text = "Connection settings: ${if (configured) "saved (endpoint and token present)" else "not configured"}"
         queueText.text = "Reports waiting to send: ${runCatching { ReceiptQueue.count(this) }.getOrDefault(0)}"
         lastNotificationText.text = "Last SMS notification: " + SecureStore.getPlain(this, "last_sms_notification", "No SMS notification seen yet")

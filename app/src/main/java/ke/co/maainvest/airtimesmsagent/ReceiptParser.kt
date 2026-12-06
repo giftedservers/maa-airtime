@@ -34,7 +34,6 @@ object ReceiptParser {
     private val labeledReceiptPattern = Regex(
         """(?i)\b(?:receipt|reference|transaction(?:\s*(?:id|code|ref))?|ref(?:erence)?)\s*(?:number|no\.?|code|id)?\s*[:#\-]?\s*([A-Z0-9]{5,20})\b"""
     )
-    private val genericReceiptPattern = Regex("""(?i)\b(?=[A-Z0-9]{8,16}\b)(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]+\b""")
     private val phonePattern = Regex("""(?:\+?254|0)[17][0-9]{8}""")
     private val safaricomLabelPattern = Regex("""(?i)\bsafaricom\b""")
     private val positivePatterns = listOf(
@@ -62,8 +61,7 @@ object ReceiptParser {
         sourceKey: String = ""
     ): AirtimeReceipt? {
         val senderLabel = senderTitle.trim().replace(Regex("""\s+"""), " ").take(80)
-        // Automatic payouts only trust a receipt whose SMS notification identifies
-        // the sender as Safaricom. Other airtime-looking messages are not uploaded.
+        // The title is only a local filter. It is not proof of carrier identity.
         if (!safaricomLabelPattern.containsMatchIn(senderLabel)) return null
 
         val text = "$senderLabel\n$messageBody".trim()
@@ -82,11 +80,9 @@ object ReceiptParser {
         val senderPhone = (phoneFromPattern.find(text)?.groupValues?.getOrNull(1)
             ?: phoneLeadingPattern.find(messageBody)?.groupValues?.getOrNull(1)
             ?: subscriberTransferredPattern.find(messageBody)?.groupValues?.getOrNull(1))?.let(::normalizeKenyanPhone)
-        val labeledCode = labeledReceiptPattern.find(text)?.groupValues?.getOrNull(1)
-        val genericCode = genericReceiptPattern.findAll(text)
-            .map { it.value }
-            .firstOrNull { candidate -> !phonePattern.containsMatchIn(candidate) && candidate.toLongOrNull() == null }
-        val rawCode = (labeledCode ?: genericCode)?.uppercase()
+        // Only accept a code explicitly introduced as a receipt/reference/transaction ID.
+        // Generic alphanumeric words in message text are not carrier references.
+        val rawCode = labeledReceiptPattern.find(text)?.groupValues?.getOrNull(1)?.uppercase()
         val receivedAt = try {
             DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(
                 Instant.ofEpochMilli(timestampMillis).atZone(ZoneId.systemDefault())
@@ -95,10 +91,14 @@ object ReceiptParser {
             DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(Instant.now().atZone(ZoneId.systemDefault()))
         }
 
-        // Where an SMS has no explicit reference, create a deterministic local id from
-        // its content and received time. The full message is not sent to MAA INVEST.
+        // LOCAL- identifiers are duplicate-protection IDs only. The API client sends
+        // an UNVERIFIED label and the backend must keep these in manual review.
         val code = rawCode ?: syntheticReceiptCode(text, timestampMillis, sourceKey)
-        val note = if (rawCode != null) "Receipt number detected" else "No explicit receipt number; generated local duplicate-protection ID"
+        val note = if (rawCode != null) {
+            "A reference-like code was explicitly labelled in the SMS; it is still not independently verified."
+        } else {
+            "No explicit carrier reference; LOCAL ID is only for duplicate protection and requires administrator review."
+        }
         return AirtimeReceipt(code, senderPhone, amount, receivedAt, note, senderLabel)
     }
 
@@ -117,6 +117,6 @@ object ReceiptParser {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest((text.trim() + "|" + timestamp + "|" + sourceKey).toByteArray(Charsets.UTF_8))
         val hex = digest.take(10).joinToString("") { "%02X".format(it) }
-        return "SMS-$hex"
+        return "LOCAL-$hex"
     }
 }

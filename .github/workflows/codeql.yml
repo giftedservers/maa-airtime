@@ -1,0 +1,110 @@
+name: CodeQL Security Analysis
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+
+concurrency:
+  group: maa-airtime-codeql-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze Kotlin and Java
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Reject sensitive files and credential material
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          import sys
+          
+          tracked = subprocess.check_output(['git', 'ls-files', '-z']).decode().split('\0')
+          tracked = [name for name in tracked if name]
+          blocked_suffixes = {'.sql', '.jks', '.keystore', '.p12', '.pfx', '.pem', '.key', '.apk', '.aab', '.zip', '.bak', '.mobileprovision'}
+          blocked = []
+          for name in tracked:
+              path = Path(name)
+              lowered_parts = [part.lower() for part in path.parts]
+              if any(part == '.env' or part.startswith('.env.') for part in lowered_parts):
+                  blocked.append(name)
+              elif path.suffix.lower() in blocked_suffixes:
+                  blocked.append(name)
+          if blocked:
+              print('Refusing to build: sensitive files or deployment artifacts are tracked:')
+              print('\n'.join(blocked))
+              sys.exit(1)
+          
+          # Construct signatures from fragments so this guard does not match itself.
+          markers = [
+              b'-----BEGIN ' + b'PRIVATE KEY-----',
+              b'-----BEGIN RSA ' + b'PRIVATE KEY-----',
+              b'-----BEGIN EC ' + b'PRIVATE KEY-----',
+              b'-----BEGIN OPENSSH ' + b'PRIVATE KEY-----',
+              b'AK' + b'IA',
+              b'gh' + b'p_', b'gh' + b'o_', b'gh' + b'u_', b'gh' + b's_', b'gh' + b'r_',
+              b'xox' + b'b-', b'xox' + b'p-', b'xox' + b'a-', b'xox' + b'r-', b'xox' + b's-',
+          ]
+          found = []
+          for name in tracked:
+              try:
+                  content = Path(name).read_bytes()
+              except OSError:
+                  continue
+              for marker in markers:
+                  if marker in content:
+                      found.append((name, marker.decode('ascii', errors='replace')))
+                      break
+          if found:
+              print('Refusing to build: possible private-key or access-token material was found:')
+              for name, marker in found:
+                  print(f'{name}: marker {marker}')
+              sys.exit(1)
+          print('Sensitive-file and credential-marker scan passed.')
+          PY
+
+      - name: Set up Java 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+
+      - name: Install Android SDK 36
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: '8.13'
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: java-kotlin
+          build-mode: manual
+
+      - name: Build the Android application for analysis
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Complete CodeQL analysis
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4

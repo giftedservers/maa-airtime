@@ -5,6 +5,7 @@
 
     <application
         android:allowBackup="false"
+        android:fullBackupContent="false"
         android:label="MAA Airtime SMS Agent"
         android:icon="@drawable/ic_maa_airtime"
         android:theme="@style/AppTheme"
@@ -37,7 +38,7 @@
         <receiver
             android:name=".BootCompletedReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>

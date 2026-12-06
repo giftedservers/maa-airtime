@@ -1,0 +1,33 @@
+# Android / Gradle build output
+.gradle/
+**/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE state
+.idea/
+*.iml
+.vscode/
+
+# Signing material and local credentials — never commit these
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+secrets/
+
+# Distribution packages and database/website backups
+*.apk
+*.aab
+*.sql
+*.zip
+*.bak
+*.old
+*.orig
+*.log

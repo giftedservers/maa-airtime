@@ -73,6 +73,23 @@ object SecureStore {
         prefs(context).edit().remove(name).apply()
     }
 
+    /**
+     * Remove legacy plaintext status entries that could contain phone numbers,
+     * receipt references, or raw server diagnostic text from older app builds.
+     * This migration runs once and does not touch the encrypted receipt queue.
+     */
+    fun clearLegacySensitiveStatus(context: Context) {
+        val status = context.getSharedPreferences("maa_airtime_agent_status", Context.MODE_PRIVATE)
+        val schema = status.getInt("privacy_schema_version", 0)
+        if (schema < 2) {
+            status.edit()
+                .remove("last_local_event")
+                .remove("last_sync")
+                .putInt("privacy_schema_version", 2)
+                .apply()
+        }
+    }
+
     fun putPlain(context: Context, name: String, value: String) {
         // Non-secret UI status only; never use for the API token or queue.
         context.getSharedPreferences("maa_airtime_agent_status", Context.MODE_PRIVATE)
