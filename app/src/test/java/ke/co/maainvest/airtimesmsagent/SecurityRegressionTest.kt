@@ -18,7 +18,7 @@ class ApiClientSecurityTest {
     fun rejectsMalformedDeviceTokens() {
         assertTrue(ApiClient.isValidDeviceToken("a".repeat(64)))
         assertFalse(ApiClient.isValidDeviceToken("a".repeat(39)))
-        assertFalse(ApiClient.isValidDeviceToken("a".repeat(40) + "\\n"))
+        assertFalse(ApiClient.isValidDeviceToken("a".repeat(40) + "\n"))
         assertFalse(ApiClient.isValidDeviceToken("a".repeat(20) + " " + "a".repeat(20)))
     }
 
